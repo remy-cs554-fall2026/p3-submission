@@ -4,6 +4,8 @@ Terraform deploys the unchanged instructor HTTP API and Redis to a dedicated Doc
 
 ## Reproduce and review
 
+- Start with the [TA grading guide](TA_GRADING_GUIDE.md) for requirement-to-evidence navigation and [test results](TEST_RESULTS.md) for the platform verification scope.
+
 - Follow the architecture diagram and walkthrough to build the API image, provision dev, change its port, verify counter persistence, reconcile drift, and tear down both environments. [Architecture, setup, verification, and teardown](project-3-terraform/README.md)
 - Review the rubric mapping and sanitized execution records for the observed plan actions, HTTP responses, and cleanup checks. [Execution evidence](project-3-terraform/evidence/README.md)
 - Inspect the reusable Redis module, instructor source provenance, and package integrity results. [Redis module](project-3-terraform/modules/redis/README.md) · [Instructor source provenance](SOURCE_BASELINE.md) · [Release manifest](RELEASE_MANIFEST.md)

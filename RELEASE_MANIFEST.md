@@ -1,9 +1,10 @@
 # CS 554 Project 3 release manifest
 
 - **Approved implementation SHA** `2436721f46218f95cb4a7905a67752a27b96fac2`
-- **Distribution package SHA** `18df825b072498a39431ef02c58127af719218eb`
+- **Distribution package SHA** `b0c4dfc3c73c028c1078906b51b18b22bb237ef9`
 - **Source packaging commit** `7729c5c5e6c8b1cad533bf980714e81c2675301e` on `release/p3-submission-package` in the private workbench
-- **Release candidate** `v1.0.0-rc.1` (not submitted)
+- **Release candidate** RC2 documentation work in progress (not submitted)
+- **RC1 baseline commit** `78912fef0c79150aa1a528df29120c9beea0b9f1`
 
 The distribution SHA is the SHA-1 Git tree ID for all files listed below except this manifest. The manifest records the payload ID without including itself in that calculation. At the packaging commit, the following command reconstructs that tree ID.
 
@@ -17,6 +18,8 @@ git ls-tree HEAD | awk -F '\t' '$2 != "RELEASE_MANIFEST.md"' | git mktree
 README.md
 RELEASE_MANIFEST.md
 SOURCE_BASELINE.md
+TA_GRADING_GUIDE.md
+TEST_RESULTS.md
 project-3-terraform/.gitignore
 project-3-terraform/.terraform.lock.hcl
 project-3-terraform/README.md
