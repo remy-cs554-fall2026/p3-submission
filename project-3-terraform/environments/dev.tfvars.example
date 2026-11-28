@@ -1,0 +1,3 @@
+# Pass explicitly with -var-file in the dev workspace.
+environment = "dev"
+host_port   = 18080

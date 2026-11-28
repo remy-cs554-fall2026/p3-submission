@@ -1,0 +1,394 @@
+Sanitized copy of original execution evidence. See README.md for provenance and alias conventions.
+
+$ date -u +%FT%TZ
+2026-11-27T17:56:59Z
+
+$ git rev-parse HEAD
+e2c380dd564423087e28151596458dd15d82e5f4
+
+$ git hash-object app/app.js app/Dockerfile
+522c4b2b9a713b6a895c792b26725493b4906a64
+bacdefe674684799fcfb644751fbdecb4e0be37f
+
+$ terraform version
+Terraform v1.14.0
+on linux_amd64
++ provider registry.terraform.io/kreuzwerker/docker v4.6.0
+
+$ docker version --format Docker\ Client\ \{\{.Client.Version\}\}\ and\ Engine\ \{\{.Server.Version\}\}
+Docker Client 29.9.2 and Engine 29.9.2
+
+$ curl --version
+curl 8.14.1 (x86_64-pc-linux-gnu) libcurl/8.14.1 OpenSSL/3.5.7 zlib/1.3.1 brotli/1.1.0 zstd/1.5.7 libidn2/2.3.8 libpsl/0.21.2 libssh2/1.11.1 nghttp2/1.64.0 nghttp3/1.8.0 librtmp/2.3 OpenLDAP/2.6.10
+Release-Date: 2025-06-04, security patched: 8.14.1-2+deb13u7
+Protocols: dict file ftp ftps gopher gophers http https imap imaps ipfs ipns ldap ldaps mqtt pop3 pop3s rtmp rtsp scp sftp smb smbs smtp smtps telnet tftp ws wss
+Features: alt-svc AsynchDNS brotli GSS-API HSTS HTTP2 HTTP3 HTTPS-proxy IDN IPv6 Kerberos Largefile libz NTLM PSL SPNEGO SSL threadsafe TLS-SRP UnixSockets zstd
+
+$ jq --version
+jq-1.7
+
+$ docker build -t cs454-project3-api:1.0 ./app
+#0 building with "default" instance using docker driver
+
+#1 [internal] load build definition from Dockerfile
+#1 transferring dockerfile: 119B 0.0s done
+#1 DONE 0.1s
+
+#2 [internal] load metadata for docker.io/library/node:20-alpine
+#2 DONE 0.5s
+
+#3 [internal] load .dockerignore
+#3 transferring context: 2B 0.0s done
+#3 DONE 0.1s
+
+#4 [1/3] FROM docker.io/library/node:20-alpine@sha256:fb4cd12c85ee03686f6af5362a0b0d56d50c58a04632e6c0fb8363f609372293
+#4 DONE 0.0s
+
+#5 [internal] load build context
+#5 transferring context: 28B 0.0s done
+#5 DONE 0.0s
+
+#6 [2/3] WORKDIR /app
+#6 CACHED
+
+#7 [3/3] COPY app.js .
+#7 CACHED
+
+#8 exporting to image
+#8 exporting layers done
+#8 writing image sha256:28d310ef3cc71a7fd195c952e81a0a84b56101b92b762970506f7ac98424aa3c 0.0s done
+#8 naming to docker.io/library/cs454-project3-api:1.0 done
+#8 DONE 0.1s
+
+$ docker image inspect cs454-project3-api:1.0 --format \{\{.Id\}\}
+sha256:28d310ef3cc71a7fd195c952e81a0a84b56101b92b762970506f7ac98424aa3c
+
+$ terraform init -no-color -lockfile=readonly
+Initializing the backend...
+Initializing modules...
+Initializing provider plugins...
+- Reusing previous version of kreuzwerker/docker from the dependency lock file
+- Using previously-installed kreuzwerker/docker v4.6.0
+
+Terraform has been successfully initialized!
+
+$ terraform fmt -check -recursive
+PASS: terraform fmt exit 0
+
+$ terraform validate -no-color
+Success! The configuration is valid.
+
+
+$ terraform workspace select -or-create dev
+Created and switched to workspace "dev"!
+
+You're now on a new, empty workspace. Workspaces isolate their state,
+so if you run "terraform plan" Terraform will not see any existing state
+for this configuration.
+
+$ terraform plan -no-color -input=false -var-file=environments/dev.tfvars.example -out=./plans/dev-initial.tfplan
+
+Terraform used the selected providers to generate the following execution
+plan. Resource actions are indicated with the following symbols:
+  + create
+
+Terraform will perform the following actions:
+
+  # docker_container.api will be created
+  + resource "docker_container" "api" {
+      + attach                                      = false
+      + bridge                                      = (known after apply)
+      + command                                     = (known after apply)
+      + container_logs                              = (known after apply)
+      + container_read_refresh_timeout_milliseconds = 15000
+      + entrypoint                                  = (known after apply)
+      + env                                         = [
+          + "REDIS_HOST=cs554-p3-dev-redis",
+          + "REDIS_PORT=6379",
+          + "SERVICE_NAME=cs554-p3-dev-api",
+        ]
+      + exit_code                                   = (known after apply)
+      + hostname                                    = (known after apply)
+      + id                                          = (known after apply)
+      + image                                       = "cs454-project3-api:1.0"
+      + init                                        = (known after apply)
+      + ipc_mode                                    = (known after apply)
+      + log_driver                                  = (known after apply)
+      + logs                                        = false
+      + memory_reservation                          = 0
+      + must_run                                    = true
+      + name                                        = "cs554-p3-dev-api"
+      + network_data                                = (known after apply)
+      + network_mode                                = "bridge"
+      + platform                                    = (known after apply)
+      + read_only                                   = false
+      + remove_volumes                              = true
+      + restart                                     = "no"
+      + rm                                          = false
+      + runtime                                     = (known after apply)
+      + security_opts                               = (known after apply)
+      + shm_size                                    = (known after apply)
+      + start                                       = true
+      + stdin_open                                  = false
+      + stop_signal                                 = (known after apply)
+      + stop_timeout                                = (known after apply)
+      + tty                                         = false
+      + wait                                        = false
+      + wait_timeout                                = 60
+
+      + healthcheck (known after apply)
+
+      + labels (known after apply)
+
+      + networks_advanced {
+          + aliases        = []
+          + driver_opts    = []
+          + link_local_ips = []
+          + name           = "cs554-p3-dev-net"
+            # (3 unchanged attributes hidden)
+        }
+
+      + ports {
+          + external = 18080
+          + internal = 3000
+          + ip       = "127.0.0.1"
+          + protocol = "tcp"
+        }
+    }
+
+  # docker_network.private will be created
+  + resource "docker_network" "private" {
+      + driver      = "bridge"
+      + id          = (known after apply)
+      + internal    = (known after apply)
+      + ipam_driver = "default"
+      + name        = "cs554-p3-dev-net"
+      + options     = (known after apply)
+      + scope       = (known after apply)
+
+      + ipam_config (known after apply)
+    }
+
+  # module.redis.docker_container.redis will be created
+  + resource "docker_container" "redis" {
+      + attach                                      = false
+      + bridge                                      = (known after apply)
+      + command                                     = [
+          + "redis-server",
+          + "--appendonly",
+          + "yes",
+          + "--appendfsync",
+          + "everysec",
+        ]
+      + container_logs                              = (known after apply)
+      + container_read_refresh_timeout_milliseconds = 15000
+      + entrypoint                                  = (known after apply)
+      + env                                         = (known after apply)
+      + exit_code                                   = (known after apply)
+      + hostname                                    = (known after apply)
+      + id                                          = (known after apply)
+      + image                                       = (known after apply)
+      + init                                        = (known after apply)
+      + ipc_mode                                    = (known after apply)
+      + log_driver                                  = (known after apply)
+      + logs                                        = false
+      + memory_reservation                          = 0
+      + must_run                                    = true
+      + name                                        = "cs554-p3-dev-redis"
+      + network_data                                = (known after apply)
+      + network_mode                                = "bridge"
+      + platform                                    = (known after apply)
+      + read_only                                   = false
+      + remove_volumes                              = true
+      + restart                                     = "no"
+      + rm                                          = false
+      + runtime                                     = (known after apply)
+      + security_opts                               = (known after apply)
+      + shm_size                                    = (known after apply)
+      + start                                       = true
+      + stdin_open                                  = false
+      + stop_signal                                 = (known after apply)
+      + stop_timeout                                = (known after apply)
+      + tty                                         = false
+      + wait                                        = true
+      + wait_timeout                                = 30
+
+      + healthcheck {
+          + interval       = "2s"
+          + retries        = 10
+          + start_interval = "0s"
+          + start_period   = "2s"
+          + test           = [
+              + "CMD",
+              + "redis-cli",
+              + "ping",
+            ]
+          + timeout        = "1s"
+        }
+
+      + labels (known after apply)
+
+      + networks_advanced {
+          + aliases        = []
+          + driver_opts    = []
+          + link_local_ips = []
+          + name           = "cs554-p3-dev-net"
+            # (3 unchanged attributes hidden)
+        }
+
+      + volumes {
+          + container_path  = "/data"
+          + volume_name     = "cs554-p3-dev-redis-data"
+            # (3 unchanged attributes hidden)
+        }
+    }
+
+  # module.redis.docker_image.redis will be created
+  + resource "docker_image" "redis" {
+      + id           = (known after apply)
+      + image_id     = (known after apply)
+      + keep_locally = true
+      + name         = "redis:7-alpine"
+      + repo_digest  = (known after apply)
+    }
+
+  # module.redis.docker_volume.data will be created
+  + resource "docker_volume" "data" {
+      + driver     = (known after apply)
+      + id         = (known after apply)
+      + mountpoint = (known after apply)
+      + name       = "cs554-p3-dev-redis-data"
+    }
+
+Plan: 5 to add, 0 to change, 0 to destroy.
+
+Changes to Outputs:
+  + api_container_name   = "cs554-p3-dev-api"
+  + api_url              = "http://127.0.0.1:18080"
+  + network_name         = "cs554-p3-dev-net"
+  + redis_container_name = "cs554-p3-dev-redis"
+  + redis_volume_name    = "cs554-p3-dev-redis-data"
+
+$ terraform show -json ./plans/dev-initial.tfplan | jq (resource action summary)
+docker_container.api	create
+docker_network.private	create
+module.redis.docker_container.redis	create
+module.redis.docker_image.redis	create
+module.redis.docker_volume.data	create
+
+$ terraform apply -no-color -input=false ./plans/dev-initial.tfplan
+module.redis.docker_image.redis: Creating...
+docker_network.private: Creating...
+module.redis.docker_volume.data: Creating...
+module.redis.docker_image.redis: Creation complete after 0s [id=sha256:bb8953020f6597e47d5d699a9910a25d77a69608dbd58e0f722940598ed85fc0redis:7-alpine]
+module.redis.docker_volume.data: Creation complete after 0s [id=cs554-p3-dev-redis-data]
+docker_network.private: Creation complete after 3s [id=dev-bridge-id]
+module.redis.docker_container.redis: Creating...
+module.redis.docker_container.redis: Creation complete after 9s [id=dev-redis-id]
+docker_container.api: Creating...
+docker_container.api: Still creating... [00m10s elapsed]
+docker_container.api: Creation complete after 10s [id=dev-api-id-1]
+
+Apply complete! Resources: 5 added, 0 changed, 0 destroyed.
+
+Outputs:
+
+api_container_name = "cs554-p3-dev-api"
+api_url = "http://127.0.0.1:18080"
+network_name = "cs554-p3-dev-net"
+redis_container_name = "cs554-p3-dev-redis"
+redis_volume_name = "cs554-p3-dev-redis-data"
+
+$ terraform output -no-color
+api_container_name = "cs554-p3-dev-api"
+api_url = "http://127.0.0.1:18080"
+network_name = "cs554-p3-dev-net"
+redis_container_name = "cs554-p3-dev-redis"
+redis_volume_name = "cs554-p3-dev-redis-data"
+
+$ terraform state list
+docker_container.api
+docker_network.private
+module.redis.docker_container.redis
+module.redis.docker_image.redis
+module.redis.docker_volume.data
+
+$ test http://127.0.0.1:18080 = http://127.0.0.1:18080
+PASS
+
+$ curl --noproxy 127.0.0.1 --fail --silent --show-error --retry 8 --retry-connrefused --retry-delay 1 --max-time 5 http://127.0.0.1:18080
+{
+  "service": "cs554-p3-dev-api",
+  "hostname": "dev-api-id-1",
+  "pid": 1,
+  "localCount": 1,
+  "redisCount": 1,
+  "redisHost": "cs554-p3-dev-redis",
+  "redisError": null,
+  "path": "/",
+  "timestamp": "2026-11-27T17:57:47.056Z"
+}
+true
+
+$ curl --noproxy 127.0.0.1 --fail --silent --show-error --retry 8 --retry-connrefused --retry-delay 1 --max-time 5 http://127.0.0.1:18080
+{
+  "service": "cs554-p3-dev-api",
+  "hostname": "dev-api-id-1",
+  "pid": 1,
+  "localCount": 2,
+  "redisCount": 2,
+  "redisHost": "cs554-p3-dev-redis",
+  "redisError": null,
+  "path": "/",
+  "timestamp": "2026-11-27T17:57:47.259Z"
+}
+true
+true
+
+$ docker exec cs554-p3-dev-redis redis-cli ping
+PONG
+
+$ docker exec cs554-p3-dev-redis redis-cli --raw GET requests
+2
+
+$ test 2 = 2
+PASS
+
+$ docker network inspect cs554-p3-dev-net --format \{\{.Driver\}\}\ \{\{range\ .Containers\}\}\{\{.Name\}\}\ \{\{end\}\}
+bridge cs554-p3-dev-api cs554-p3-dev-redis
+true
+
+$ docker exec cs554-p3-dev-api node -e require\(\"dns\"\).lookup\(process.env.REDIS_HOST\,\ \(error\,\ address\)\ =\>\ \{if\ \(error\)\ throw\ error\;\ console.log\(process.env.REDIS_HOST\,\ address\)\}\)
+cs554-p3-dev-redis bridge-ip-2
+
+$ docker port cs554-p3-dev-api 3000/tcp
+127.0.0.1:18080
+
+$ test 127.0.0.1:18080 = 127.0.0.1:18080
+PASS
+
+$ docker port cs554-p3-dev-redis
+
+$ test '' = ''
+PASS
+
+$ docker inspect cs554-p3-dev-redis --format \{\{json\ .HostConfig.PortBindings\}\}
+{}
+true
+
+$ docker inspect cs554-p3-dev-redis --format \{\{range\ .Mounts\}\}\{\{.Type\}\}\ \{\{.Name\}\}\ -\>\ \{\{.Destination\}\}\{\{end\}\}
+volume cs554-p3-dev-redis-data -> /data
+
+$ test volume\ cs554-p3-dev-redis-data\ -\>\ /data = volume\ cs554-p3-dev-redis-data\ -\>\ /data
+PASS
+
+$ docker volume inspect cs554-p3-dev-redis-data --format \{\{.Name\}\}\ driver=\{\{.Driver\}\}
+cs554-p3-dev-redis-data driver=local
+
+$ docker exec cs554-p3-dev-redis redis-cli --raw CONFIG GET appendonly appendfsync
+appendfsync
+everysec
+appendonly
+yes
+
+PASS: initial dev provisioning and network checks
