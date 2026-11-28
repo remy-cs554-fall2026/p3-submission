@@ -1,6 +1,6 @@
 # Fresh Codespaces acceptance — November 27–28, 2026
 
-**PASS with recovered HTTP startup observation. Not a course submission.**
+**PASS with recovered HTTP startup observation.**
 
 The student executed an adapted acceptance sequence in a newly created default-image Linux amd64 GitHub Codespace at workbench package commit `7729c5c5e6c8b1cad533bf980714e81c2675301e` (tree `433d5aa8ac5b49b5a1ab1cf9a243c6a3fcd139c0`). The approved implementation commit is `2436721f46218f95cb4a7905a67752a27b96fac2`. ChatGPT supplied commands and reviewed the student-provided terminal output. This is a sanitized summary and selected observed messages, not a continuous raw transcript.
 
@@ -42,4 +42,4 @@ PASS: Repository unchanged
 
 The cause of the first empty reply was not established; the timing is consistent with API startup readiness. Subsequent requests succeeded without changing infrastructure. The recovery used bounded curl retries with proxy bypass. See [walkthrough](../README.md) for the troubleshooting guidance. Retry requests can increment counters: compare two successful calls rather than assume the initial count after retry.
 
-This run was not a verbatim execution of the full README; some assertions, including former-port refusal and the optional Redis disk-recovery experiment, were not repeated. Previous evidence covers these scenarios. Native Windows and Ubuntu VMware remain untested. Documentation-only changes in the distribution do not constitute another runtime test.
+This run was not a verbatim execution of the full README; some assertions, including former-port refusal and the optional Redis disk-recovery experiment, were not repeated. The subsequent corrected student run also exercised these scenarios. [Corrected acceptance](13-student-rc2-codespaces-acceptance.md). Native Windows and Ubuntu VMware remain untested. Documentation-only changes in the distribution do not constitute another runtime test.

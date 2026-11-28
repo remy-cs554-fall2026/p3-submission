@@ -25,44 +25,111 @@ Only the API has a published host port, bound to IPv4 loopback. Redis is reachab
 
 ## Prerequisites and configuration
 
-Use Terraform `1.9.0` or later, a reachable Docker daemon running Linux containers, Bash, `curl`, and `jq`. Run Docker and Terraform from the same shell so they use the same daemon. The first setup needs network access to download the provider and Docker images. The lifecycle was tested on Linux amd64 with Terraform `1.14.0`, Docker Engine `29.9.2`, and Docker provider `4.6.0`. [Remediation verification](evidence/08-remediation.md)
+Use Bash with `curl` and `jq`, Git, Terraform `1.14.0`, and an accessible Docker daemon in Linux-container mode. The configuration declares Terraform `>= 1.9.0`. Use the pinned walkthrough version for comparable results. The first setup needs outbound connectivity to HashiCorp Releases, the Terraform provider registry, and the Docker image registry. Start at the root of a clean checkout of the revision provided for grading. Run Terraform and Docker in the same shell against the same daemon.
 
-- **Ubuntu.** Install and start Docker Engine. Use an account that can run `docker info` against the daemon, and install Terraform and the shell tools. If you use a rootless daemon, point Terraform to its socket as shown below.
-- **macOS.** Start Docker Desktop, install the Terraform build for your Mac's CPU, and use Bash for the walkthrough. If Desktop uses a socket under your home directory, set `DOCKER_HOST` as shown below.
-- **Windows.** Start Docker Desktop in Linux-container mode. For WSL 2, enable Desktop integration for your distro, install Terraform and the shell tools inside it, and run the walkthrough there. Native Windows amd64 Terraform can also use Docker Desktop's named pipe from a Bash environment with `curl` and `jq`. The provider defaults to `npipe:////./pipe/docker_engine` and accepts the Desktop context's endpoint through `DOCKER_HOST` when needed.
-- **Codespaces.** Open `remy-cs554-fall2026/p3-submission` on GitHub and select the branch designated in the course submission. Create a Codespace from **Code → Codespaces** on that branch and confirm it with `git branch --show-current`. Use its terminal for the Docker build and Terraform commands. Verify `docker info` reaches a Linux daemon and `command -v bash curl jq unzip sha256sum` finds the setup tools. If Docker is unavailable, use a Codespace configured with Docker support or one of the local setups above.
+- **GitHub Codespaces.** On GitHub select the grading revision's branch in `remy-cs554-fall2026/p3-submission`, then use **Code → Codespaces** to create a new Codespace. In its terminal, verify the branch and revision with the preflight below. Use the Linux Terraform build for the architecture printed by `uname -m`. If the daemon check fails, use a Codespace with Docker enabled or the local Docker Engine setup.
+- **Local Linux or WSL 2.** Use Bash on the system where you will run Terraform. On WSL 2, enable Docker Desktop integration for the distro, run the Linux Terraform build, and run the HTTP checks inside the distro. See the Ubuntu VMware and native Windows guidance below for those specific tests.
+- **macOS.** Start Docker Desktop and select the Terraform build for your Mac's CPU. Run the Bash walkthrough in the same session used for Docker and check its endpoint below.
 
-Check daemon access before starting. When the selected Docker context uses a nondefault endpoint and `DOCKER_HOST` is unset, export that endpoint so the provider can use it too. If you already set `DOCKER_CONTEXT` or `DOCKER_HOST`, make sure it selects the daemon you intend to use.
+Confirm the checkout and tool availability before proceeding. The Git commands print the current branch if attached, then the commit and tree, then no status entries on a clean checkout. The daemon check must return a server version with `linux`. The context inspection prints the active CLI context's Docker endpoint for comparison with any existing overrides.
 
 ```bash
+git branch --show-current
+git rev-parse HEAD 'HEAD^{tree}'
+git status --short
+command -v bash curl jq unzip
 docker info --format 'Docker Engine {{.ServerVersion}} ({{.OSType}})'
 docker context inspect "$(docker context show)" --format '{{.Endpoints.docker.Host}}'
-# For a nondefault endpoint, with no existing Docker endpoint override:
-# export DOCKER_HOST="$(docker context inspect "$(docker context show)" --format '{{.Endpoints.docker.Host}}')"
 ```
 
-If the Codespace has no suitable Terraform CLI, install `1.14.0` for the current terminal session. This downloads the Linux build for the Codespace architecture and checks its SHA-256 digest before extraction.
+With an empty provider configuration, Docker provider `4.6.0` honors `DOCKER_CONTEXT` when set, then `DOCKER_HOST`, then the OS default endpoint. If neither override is set and the CLI's selected context uses a different endpoint, give the provider that endpoint explicitly in the same Bash session. Use this after confirming the selected daemon is the project daemon. Recheck `docker info` and expect the same Linux daemon.
+
+```bash
+export DOCKER_HOST="$(docker context inspect "$(docker context show)" --format '{{.Endpoints.docker.Host}}')"
+docker info --format 'Docker Engine {{.ServerVersion}} ({{.OSType}})'
+```
+
+On Linux or macOS, install Terraform in the current terminal session if `terraform version` does not already report `1.14.0`. This needs `unzip`, `curl`, `awk`, and `sha256sum` on Linux or `shasum` on macOS. The checksum command must print `OK` for the selected archive before extraction, and the last command prints the installed Terraform version and platform.
 
 ```bash
 tf_install=$(mktemp -d)
+case "$(uname -s)" in
+  Linux) tf_os=linux ;;
+  Darwin) tf_os=darwin ;;
+  *) printf 'Use the native Windows setup on Windows\n' >&2; exit 1 ;;
+esac
 case "$(uname -m)" in
   x86_64) tf_arch=amd64 ;;
   aarch64|arm64) tf_arch=arm64 ;;
-  *) printf 'Unsupported Codespace architecture\n' >&2; exit 1 ;;
+  *) printf 'Unsupported Terraform architecture\n' >&2; exit 1 ;;
 esac
 (
   set -e
   cd "$tf_install"
   tf_url=https://releases.hashicorp.com/terraform/1.14.0
-  tf_zip="terraform_1.14.0_linux_${tf_arch}.zip"
+  tf_zip="terraform_1.14.0_${tf_os}_${tf_arch}.zip"
   curl -fsSLO "$tf_url/$tf_zip"
   curl -fsSLO "$tf_url/terraform_1.14.0_SHA256SUMS"
-  sha256sum --check --ignore-missing terraform_1.14.0_SHA256SUMS
+  awk -v archive="$tf_zip" '$2 == archive' terraform_1.14.0_SHA256SUMS > "$tf_zip.sha256"
+  if [[ $tf_os == linux ]]; then
+    sha256sum --check "$tf_zip.sha256"
+  else
+    shasum -a 256 --check "$tf_zip.sha256"
+  fi
   unzip -q "$tf_zip"
 ) && export PATH="$tf_install:$PATH" && terraform version
 ```
 
-The committed lockfile pins Docker provider `4.6.0`. Terraform authenticated provider package checksums for `linux_amd64`, `linux_arm64`, `darwin_amd64`, `darwin_arm64`, and `windows_amd64`. The Docker lifecycle scenarios, fresh `terraform init -lockfile=readonly`, and `terraform validate` ran on Linux amd64. Coverage for the other four targets is limited to authenticated provider checksums. Fresh Codespaces bootstrap and core lifecycle subsequently passed with a recovered HTTP startup observation. [Acceptance record](evidence/09-fresh-codespaces-acceptance.md). [Platform verification](evidence/08-remediation.md)
+The committed lockfile pins Docker provider `4.6.0` and includes authenticated package checksums for Linux amd64 and arm64, macOS amd64 and arm64, and Windows amd64. The student used adapted commands at `7729c5c5` in a fresh Linux amd64 GitHub Codespace and recovered from curl exit `52` on the first test request. Codex ran the applicable Bash blocks verbatim at `c025487e` and `78ef0d99` in separate Linux amd64 Codex Cloud runners. The retry correction has focused Bash tests. The student executed this corrected walkthrough at `877a00f0` in a fresh Linux amd64 GitHub Codespace on November 28, 2026: all 61 assertions passed (52 required and nine optional), with no recorded curl errors. [Current student acceptance](evidence/13-student-rc2-codespaces-acceptance.md). [Platform matrix](../TEST_RESULTS.md) · [Student Codespaces evidence](evidence/09-fresh-codespaces-acceptance.md) · [Prior verbatim runs](evidence/10-codex-cloud-t03.md#exact-commands-and-expected-results) · [Focused retry tests](evidence/12-codex-http-retry.md)
+
+### T05. Native Windows amd64 with Docker Desktop
+
+Student-operated platform test, **NOT RUN**. Start Docker Desktop and switch it to Linux containers if needed. Use Docker Desktop on the Windows host and a Bash environment such as Git Bash with `curl`, `jq`, and `unzip`. Use native `terraform.exe` for this test. Keep a WSL 2 run under its Linux-userland platform identity.
+
+For a fresh native install, run this in Windows PowerShell with outbound HTTPS access. The checksum check must succeed before extraction. The final command prints `Terraform v1.14.0` and `on windows_amd64`.
+
+```powershell
+$zip = 'terraform_1.14.0_windows_amd64.zip'
+$base = 'https://releases.hashicorp.com/terraform/1.14.0'
+$install = Join-Path $env:LOCALAPPDATA 'cs554-terraform-1.14.0'
+New-Item -ItemType Directory -Force -Path $install | Out-Null
+$archive = Join-Path $install $zip
+$manifest = Join-Path $install 'terraform_1.14.0_SHA256SUMS'
+Invoke-WebRequest -UseBasicParsing "$base/$zip" -OutFile $archive
+Invoke-WebRequest -UseBasicParsing "$base/terraform_1.14.0_SHA256SUMS" -OutFile $manifest
+$entry = Select-String -Path $manifest -Pattern ('^([0-9a-fA-F]{64})\s+\*?' + [regex]::Escape($zip) + '$')
+if (@($entry).Count -ne 1 -or (Get-FileHash -Path $archive -Algorithm SHA256).Hash -ne $entry.Matches[0].Groups[1].Value) {
+    throw 'Terraform archive SHA-256 check failed'
+}
+Expand-Archive -Path $archive -DestinationPath $install -Force
+& (Join-Path $install 'terraform.exe') version
+```
+
+In Git Bash, add that installation directory to this session and confirm the native version. If the executable is already on your Git Bash `PATH`, run `terraform.exe version` directly. `docker version` must show a reachable server, and the server OS in `docker info` must be `linux`.
+
+```bash
+export PATH="$(cygpath -u "$LOCALAPPDATA")/cs554-terraform-1.14.0:$PATH"
+terraform.exe version
+docker version
+docker info --format 'Docker Engine {{.ServerVersion}} ({{.OSType}})'
+```
+
+Use the Git Bash `curl` in the walkthrough. For a manual PowerShell HTTP check, call `curl.exe` explicitly. If Docker works in Git Bash but Terraform reports a named-pipe connection error, inspect the Docker context endpoint as shown above. The provider's Windows default is `npipe:////./pipe/docker_engine`. If the Linux Desktop context uses a different pipe, set `DOCKER_HOST` to its inspected endpoint in Git Bash after clearing any stale override from that session. If a saved-plan command reports that it cannot find the plan and Bash and `terraform.exe` disagree on the temporary path, record the deviation and convert the plan directory with `plans=$(cygpath -am "$plans")` before retrying. Use a clean Git checkout with LF line endings if `terraform fmt -check` reports checkout-induced CRLF changes.
+
+### T06. Ubuntu guest in VMware Workstation with Docker Engine
+
+Student-operated platform test, **NOT RUN**. Install Docker Engine and `curl`, `jq`, and `unzip` inside Ubuntu, and use the verified Linux Terraform installation above. Run Bash, Terraform, Docker, and every loopback HTTP check inside the guest. VMware NAT with outbound registry access is sufficient. The API binds to the guest's `127.0.0.1`.
+
+From the guest, use the following checks before running the walkthrough. For a system-managed Docker Engine, expect `active`. For rootless Docker, check the user service with `systemctl --user is-active docker` and use the context endpoint procedure above if the socket differs from the default. Expect a reachable Linux Docker server and no rows from `ss` when the required ports are free.
+
+```bash
+uname -m
+systemctl is-active docker
+docker version
+ss -H -ltn '( sport = :18080 or sport = :18081 or sport = :18082 )'
+```
+
+If Docker reports a permission error, use the lab account's authorized Docker access and open a new login session after any account group change. If `ss` lists a listener, identify it before starting and use a disposable guest where the required ports are free. Record the Ubuntu release, VMware guest architecture, Docker client and server versions, and selected Terraform version in the test evidence. [Docker Engine on Ubuntu](https://docs.docker.com/engine/install/ubuntu/) · [Test record requirements](../TEST_RESULTS.md)
 
 | Root input | Type | Default | Purpose |
 | --- | --- | --- | --- |
@@ -85,19 +152,20 @@ Run one environment at a time and destroy it before applying the other. The Redi
 
 ## 1. Build, deploy, and verify dev
 
-Start from the repository root with an empty dev workspace and free loopback ports 18080, 18081, and 18082. Use a dedicated Bash session. Keep that session open through the walkthrough so the functions, input arrays, and temporary plan directory remain available. Commands stop on an error, and the assertions print a named `PASS` or `FAIL`.
+Start from the repository root with empty dev and test workspaces and free loopback ports 18080, 18081, and 18082. Use a dedicated Bash session. Copy the commands inside the Bash blocks in steps 1–5 in order, omitting the Markdown fences. Skip the optional Redis disk experiment unless you are testing it. Keep the session open so the functions, input arrays, and temporary plan directory remain available. The two `terraform destroy` commands prompt for `yes` after you review the plan. An unhandled error exits the dedicated Bash session and leaves any deployed stack in place. The dev setup should show five resources to create and five managed addresses after apply. Keep the temporary plans private. [Recovery and teardown after an interruption](#recover-from-an-interrupted-walkthrough)
 
 ```bash
 set -e -o pipefail
 
 verify() {
-  local label=$1
+  local label=$1 status
   shift
   if "$@"; then
     printf 'PASS: %s\n' "$label"
   else
-    printf 'FAIL: %s\n' "$label" >&2
-    return 1
+    status=$?
+    printf 'FAIL: %s (exit %s)\n' "$label" "$status" >&2
+    return "$status"
   fi
 }
 
@@ -109,10 +177,21 @@ plan_actions() {
 }
 
 api_get() {
-  local url
+  local url attempt body status
   url=$(terraform output -raw api_url) || return
-  curl --noproxy 127.0.0.1 --fail --silent --show-error \
-    --retry 8 --retry-connrefused --retry-delay 1 --max-time 5 "$url"
+  for attempt in 1 2 3 4 5 6; do
+    if body=$(curl --noproxy 127.0.0.1 --fail --silent --show-error --max-time 5 "$url"); then
+      printf '%s\n' "$body"
+      return 0
+    else
+      status=$?
+    fi
+    case $status in
+      7|52|56) if [[ $attempt -lt 6 ]]; then sleep 1; fi ;;
+      *) return "$status" ;;
+    esac
+  done
+  return "$status"
 }
 
 volume_identity() {
@@ -135,6 +214,9 @@ refuses_connection() {
 cd project-3-terraform
 docker version
 terraform version
+for port in 18080 18081 18082; do
+  verify "loopback port $port has no listener" refuses_connection "http://127.0.0.1:$port"
+done
 docker build -t cs454-project3-api:1.0 ./app
 docker image inspect cs454-project3-api:1.0 --format '{{.Id}}'
 
@@ -159,7 +241,9 @@ terraform output
 terraform state list
 ```
 
-Pause other requests during the counter assertions. `api_get` retries connection refusals during API startup. A fresh Codespaces run also observed curl error 52 (empty reply) immediately after test provisioning; subsequent calls succeeded. If this occurs, allow bounded retries using `curl --noproxy 127.0.0.1 --retry 5 --retry-all-errors --retry-delay 1 --max-time 5 -fsS "$(terraform output -raw api_url)"`. Then compare two successful responses, since retry requests can increment counters. If errors persist, inspect Docker container status and API logs before continuing. The five managed addresses in state are the bridge, API container, Redis container, Redis volume, and Redis image. The API image is a local prerequisite that the API container references.
+Pause other requests during the counter assertions. `api_get` allows six total attempts for curl exits `7` (connection failure), `52` (empty reply), and `56` (receive failure). Each attempt has a five-second time limit, with a one-second pause before a retry. Curl diagnostics stay on stderr, and stdout contains only the successful response. The helper returns any other error immediately or the last curl status when all six attempts fail. A failed response can follow a request that already incremented a counter. The checks therefore look for an advancing Redis count. Record any curl errors in the walkthrough evidence. [Focused retry tests](evidence/12-codex-http-retry.md) · [Recovery and teardown](#recover-from-an-interrupted-walkthrough)
+
+The five managed addresses in state are the bridge, API container, Redis container, Redis volume, and Redis image. The API image is a local build that the API container references. The checks below verify its HTTP and Redis connections, network membership, the named volume mount, and the API-only loopback binding.
 
 ```bash
 first=$(api_get)
@@ -168,7 +252,7 @@ printf '%s\n%s\n' "$first" "$second"
 printf '%s\n%s\n' "$first" "$second" | verify 'HTTP calls increment the same Redis key' jq -e -s '
   length == 2 and
   all(.[]; .redisError == null and (.redisCount | type) == "number") and
-  .[1].redisCount == .[0].redisCount + 1
+  .[1].redisCount > .[0].redisCount
 '
 
 api=$(terraform output -raw api_container_name)
@@ -228,7 +312,7 @@ api_get | verify 'new endpoint reaches Redis' jq -e '.redisError == null and (.r
 
 ## 3. Replace the API and verify counter persistence
 
-Capture the API and Redis IDs, volume identity, and latest counters before forcing a replacement of `docker_container.api`. Pause other requests during this test. The first GET through the new API should return `localCount` of 1 and advance the existing Redis count by one.
+Capture the API and Redis IDs, volume identity, and latest counters before forcing a replacement of `docker_container.api`. Pause other requests during this test. The first request handled by the new API has `localCount` of 1. If a retry follows a lost response, the first readable response can show a higher value. Subtract the new API's local count from the reported Redis count. The remainder must cover at least the Redis count read before replacement. The Docker identity checks confirm which container was replaced and that the Redis volume stayed in place.
 
 ```bash
 before=$(api_get)
@@ -250,10 +334,11 @@ terraform apply "$plans/dev-replace.tfplan"
 ```bash
 after=$(api_get)
 printf '%s\n%s\n' "$before" "$after"
-printf '%s\n%s\n' "$before" "$after" | verify 'local count resets and Redis count advances' jq -e -s '
+printf '%s\n%s\n' "$before" "$after" | verify 'new API reports its local count and advances the existing Redis count' jq -e -s '
   length == 2 and
   all(.[]; .redisError == null and (.redisCount | type) == "number") and
-  .[1].localCount == 1 and .[1].redisCount == .[0].redisCount + 1
+  (.[1].localCount | type) == "number" and .[1].localCount >= 1 and
+  (.[1].redisCount - .[1].localCount) >= .[0].redisCount
 '
 api_id=$(docker container inspect "$api" --format '{{.Id}}')
 redis_id=$(docker container inspect "$redis" --format '{{.Id}}')
@@ -273,7 +358,7 @@ An API replacement clears the API's in-process counter. The Redis counter contin
 
 ### Optional Redis disk-durability experiment
 
-Run this separately after the required API replacement test while dev is still deployed. Keep HTTP requests paused. Redis 7.2 and later supports `WAITAOF`. Sending it on the same connection as `SET` confirms the local append-only file was synchronized through that write. The expected replies are `OK`, one local AOF synchronization, and zero replica synchronizations. Skip the optional experiment if the Redis image lacks the command. Redis is configured to synchronize the AOF about once per second. An abrupt failure before synchronization can lose recent writes. This exercise demonstrates recovery of confirmed data after a Terraform-managed Redis replacement.
+Run this optional test after the required API replacement while dev is still deployed with its changed port. Keep other HTTP requests paused. Redis 7.2 and later supports `WAITAOF`. Sending it on the same connection as `SET` confirms the local append-only file was synchronized through that write. The expected replies are `OK`, one local AOF synchronization, and zero replica synchronizations. Skip the experiment if the Redis image lacks the command. Redis is configured to synchronize the AOF about once per second. An abrupt failure before synchronization can lose recent writes. The test checks recovery of the synchronized data after Terraform replaces Redis. The final successful HTTP request confirms the same API can use the recovered count.
 
 ```bash
 redis_durability_plan=
@@ -318,8 +403,16 @@ if [[ -n ${redis_durability_plan:-} ]]; then
   verify 'replacement Redis mounts that volume at /data' has_redis_data_mount "$redis" "$volume"
   verify 'replacement Redis recovered the sentinel' test "$recovered_sentinel" = "$sentinel"
   verify 'replacement Redis recovered the request counter' test "$requests_after" = "$requests_before"
+  verify 'the API container kept its ID' test "$(docker container inspect "$api" --format '{{.Id}}')" = "$api_id"
+  api_get | verify 'the API reaches the replacement Redis and advances the recovered count' \
+    jq -e --arg redis "$redis" --arg before "$requests_before" '
+      .redisHost == $redis and .redisError == null and
+      (.redisCount | type) == "number" and .redisCount > ($before | tonumber)
+    '
 fi
 ```
+
+[RC2 Redis disk-durability verification](evidence/11-codex-cloud-t04.md)
 
 ## 4. Introduce and reconcile drift
 
@@ -351,11 +444,13 @@ api_get | verify 'API still reaches Redis after reconciliation' jq -e '.redisErr
 verify 'follow-up plan is empty' terraform plan -no-color -detailed-exitcode "${dev_changed[@]}"
 ```
 
-If interrupted before applying the recovery plan, restore the policy with `docker update --restart=no "$api"` and run a normal plan to verify convergence. The run observed one in-place API update from `always` to `no`. Docker reported the same API container ID before and after reconciliation, the endpoint still reached Redis, and the follow-up plan was empty. [Sanitized drift transcript](evidence/04-drift.txt)
+If interrupted before applying the recovery plan, restore the policy with `docker update --restart=no "$api"` and run a normal plan to verify convergence. The historical Codex drift run and the corrected student Codespaces run both observed one in-place API update from `always` to `no`. Docker reported the same API container ID before and after reconciliation, the endpoint still reached Redis, and the follow-up plan was empty. [Historical sanitized drift transcript](evidence/04-drift.txt) · [Student drift results](evidence/13-student-rc2-codespaces-acceptance.md#drift-detection-and-reconciliation-88)
 
 ## 5. Destroy dev and run test separately
 
-The local API image and cached Redis image remain available for reuse. Check Terraform state and Docker after each teardown before moving to the next workspace.
+Use the changed port override for dev destroy and the test variable file for test destroy. Each destroy removes five managed resources. Check Terraform state and Docker after each teardown before moving to the next workspace. Expect no stack containers, bridge, or named volume, and a connection refusal from the former HTTP port. The local API and cached Redis images remain available for reuse.
+
+In the student’s adapted fresh Codespaces run at `7729c5c5`, the first test request returned curl exit `52`. Later requests to the same container succeeded. The cause remains undetermined. If the current HTTP check exhausts its retry budget, use the teardown procedure before restarting. [Student run, test result](evidence/09-fresh-codespaces-acceptance.md?plain=1#L17) · [Recovery and teardown](#recover-from-an-interrupted-walkthrough)
 
 **Destroy dev.** Review the destroy plan and enter `yes` at its confirmation prompt. This deletes the API and Redis containers, the bridge, and the volume that holds dev Redis data.
 
@@ -393,10 +488,16 @@ terraform output
 terraform state list
 api_url=$(terraform output -raw api_url)
 verify 'test deploy uses port 18082' test "$api_url" = 'http://127.0.0.1:18082'
-api_get | verify 'test API resolves its own Redis and increments the counter' jq -e '
-  .service == "cs554-p3-test-api" and .redisHost == "cs554-p3-test-redis" and
-  .redisError == null and (.redisCount | type) == "number"
-'
+test_first=$(api_get)
+test_second=$(api_get)
+printf '%s\n%s\n' "$test_first" "$test_second"
+printf '%s\n%s\n' "$test_first" "$test_second" |
+  verify 'test API resolves its own Redis and increments the counter' jq -e -s '
+    length == 2 and
+    all(.[]; .service == "cs554-p3-test-api" and .redisHost == "cs554-p3-test-redis" and
+      .redisError == null and (.redisCount | type) == "number") and
+    .[1].redisCount > .[0].redisCount
+  '
 
 api=$(terraform output -raw api_container_name)
 redis=$(terraform output -raw redis_container_name)
@@ -412,12 +513,40 @@ terraform destroy "${test_config[@]}"
 
 ```bash
 verify_cleanup 'http://127.0.0.1:18082'
+terraform workspace select dev
+dev_state=$(terraform state list)
+verify 'dev workspace is still empty' test -z "$dev_state"
 terraform workspace select default
+verify 'local API image remains cached' docker image inspect cs454-project3-api:1.0 --format '{{.Id}}'
+verify 'Redis image remains cached' docker image inspect redis:7-alpine --format '{{.Id}}'
+rm -f -- "${plans:?}"/*.tfplan "$plans"/dev-before-port.txt "$plans"/dev-after-port.txt
+rmdir -- "$plans"
+git status --short
 ```
+
+The cache checks print both image IDs. The last commands remove the private plans and plan summaries written to the temporary directory during the walkthrough and print no Git status entries in a clean checkout.
+
+### State isolation, secrets, and collaboration
 
 The default local backend stores named workspace state under `terraform.tfstate.d/<workspace>/`. Each workspace tracks its own objects. Terraform still uses the configured Docker daemon and its permissions, and separate checkouts can contend for the same Docker names or ports. Select the workspace and supply its corresponding variable file together for each plan, apply, and destroy. Use separate checkouts and Docker daemons when teammates need independent environments.
 
 For a shared environment, designate an apply owner or use a shared, access-controlled, encrypted backend with locking, separate state per environment, and reviewed plans in a serialized pipeline. Local locks coordinate access to the same state file on a machine. They cannot prevent two independent checkouts from making conflicting changes on the same Docker daemon. Terraform's `sensitive` setting mainly redacts CLI display. State and saved plans can still contain sensitive values, and container environment variables may appear in Docker inspection. Use a secret manager and scoped runtime identities for a real team deployment. Keep state, binary plans, Terraform caches, and private variable files out of Git, and review evidence for sensitive data before committing it. This local exercise uses only nonproduction counter data and needs no remote backend.
+
+## Recover from an interrupted walkthrough
+
+Use this procedure only after an interruption. The shell variables, functions, and temporary plan path may be gone. Clean up the existing stack before starting step 1 again.
+
+1. Open a new Bash terminal at the root of the same checkout. Use the prerequisites to restore Terraform `1.14.0` on `PATH` and select the same Docker daemon, including any `DOCKER_HOST` or `DOCKER_CONTEXT` used for the interrupted run. Enter `cd project-3-terraform` and run `terraform workspace list`.
+2. Select the existing workspace that owns the interrupted stack using the command below. Confirm `terraform workspace show` prints that workspace, then run `terraform state list` to see the managed addresses. When available, `terraform output -raw api_url` shows the recorded endpoint, and `docker port cs554-p3-dev-api 3000/tcp` or `docker port cs554-p3-test-api 3000/tcp` shows the live binding. For HTTP diagnostics, inspect that workspace’s API with `docker container inspect` and `docker logs --tail 30` using the same container name.
+
+   | Last apply attempted | Workspace selection | Destroy using the same inputs |
+   | --- | --- | --- |
+   | Initial dev apply, port `18080` | `terraform workspace select dev` | `terraform destroy -var-file=environments/dev.tfvars.example` |
+   | Dev port change or a later dev apply, port `18081` | `terraform workspace select dev` | `terraform destroy -var-file=environments/dev.tfvars.example -var=host_port=18081` |
+   | Test apply, port `18082` | `terraform workspace select test` | `terraform destroy -var-file=environments/test.tfvars.example` |
+
+3. If state lists project resources, run only the destroy command for that workspace and the inputs used for the last attempted apply. Review the plan for that stack’s resources before entering `yes`. Destroy also removes the workspace’s Redis volume and data. If the workspace is absent or its state is already empty, continue with the Docker checks.
+4. Confirm `terraform state list` is empty in the selected workspace, if it exists. Check `docker container ls -a`, `docker network ls`, and `docker volume ls` for leftover resources with the corresponding `cs554-p3-dev-` or `cs554-p3-test-` prefix. If Docker still shows resources after Terraform state is empty, stop and record the resource names and state-list result before proceeding. Restart at step 1 once the walkthrough workspaces are empty and the three loopback ports are free. Remove any earlier temporary plans only from the directory you created for that run.
 
 ## Docker Compose and cloud equivalents
 
@@ -427,12 +556,11 @@ Docker Compose defines an application stack in a single service-oriented model a
 
 Infrastructure as code (IaC) is the practice of defining and managing infrastructure through versioned configuration. Here Terraform applies that configuration to a Docker daemon. Docker supplies the local container runtime and host-level networking. A cloud orchestrator manages workload placement, rolling updates, and recovery across its compute capacity. Infrastructure as a service (IaaS) provides primitives such as virtual machines and virtual networking. A team running Docker on IaaS virtual machines would operate the OS and container runtime. Fargate and Azure Container Apps manage the runtime hosts while the team owns the application and its deployment settings.
 
-| Local component | AWS equivalent | Azure equivalent |
-| --- | --- | --- |
-| API and Redis containers on one Docker host | Amazon ECS services declare desired task counts and deployment settings. Fargate supplies managed compute for the tasks. | Two Azure Container Apps in a shared environment run API and Redis revisions. Container Apps manages replica placement and scaling. |
-| Dedicated Docker bridge | A VPC with private subnets places task network interfaces on private addresses. Security groups can permit TCP `6379` only from the API task's security group. | A VNet-integrated Container Apps environment places the apps on private network infrastructure. Internal TCP ingress exposes Redis within the environment, and keeps the Redis endpoint private. |
-| Docker name resolution on the bridge | AWS Cloud Map registers running Redis tasks and provides a private DNS name the API can use when task addresses change. | Container Apps provides environment-local service discovery. The API can use the Redis app name and its internal TCP ingress port. |
-| Redis named volume mounted at `/data` | A Fargate Redis task can mount an Amazon EFS file system at `/data`. The file system has its own lifecycle and can outlive the task. | A Redis Container App can mount an Azure Files share at `/data`. The share can outlive the container replica or revision. |
-| Loopback HTTP port forwarded to the API | An HTTPS Application Load Balancer can route public requests to healthy API tasks on port `3000` in private subnets. Its listener provides the external endpoint. | Managed external HTTPS ingress can route public requests to the API's container port `3000`. To keep the endpoint private, choose internal ingress. |
+| Required cloud concept | Local implementation | AWS mapping | Azure mapping |
+| --- | --- | --- | --- |
+| Container workload | Docker runs the API and Redis containers on one host. | Amazon ECS services define task counts and deployment settings. Fargate supplies managed compute for the tasks. | Two Azure Container Apps in a shared environment run the API and Redis. Container Apps manages replica placement and scaling. |
+| Network/subnet isolation | Both containers join a dedicated bridge. Docker DNS resolves the Redis container name, and Redis has no published host port. | A VPC with private subnets places the ECS task interfaces on private addresses. Security groups can allow TCP `6379` only from the API tasks. AWS Cloud Map can provide private DNS for Redis. | A VNet-integrated Container Apps environment places the apps on private network infrastructure. Container Apps provides environment-local discovery of Redis through the app name and internal TCP ingress. |
+| Persistent storage | Redis appends changes to the named volume mounted at `/data`. That volume can outlive the Redis container. | A Fargate Redis task can mount an Amazon EFS file system at `/data`. The file system has its own lifecycle. | A Redis Container App can mount an Azure Files share at `/data`. The share can outlive a container replica or revision. |
+| External endpoint | Docker publishes the API container port `3000` on a configurable host loopback port. | An HTTPS Application Load Balancer exposes a listener and routes requests to healthy API tasks on port `3000` in private subnets. | Managed external HTTPS ingress routes requests to the API's container port `3000`. Internal ingress is available for a private endpoint. |
 
 On Docker, the bridge limits Redis access to attached containers, and the API's loopback binding limits callers to the host. A cloud deployment controls reachability with routing, subnet placement, and ingress rules. An externally reachable API would need controls appropriate to its callers, such as TLS and authentication. Health checks and multiple API replicas can improve API availability. A single Redis process is still a dependency whose outage can interrupt requests. Persistent storage lets a replacement Redis process recover data. Give Redis one writer per data directory, including during deployments. Replication and failover require separate design. A team self-hosting Redis owns its upgrades, backups, and recovery and should verify the selected storage's persistence semantics and performance before relying on append-only files. These mappings are design examples. The project's deployment runs on local Docker.
