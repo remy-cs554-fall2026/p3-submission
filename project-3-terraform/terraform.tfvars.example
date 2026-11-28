@@ -1,0 +1,4 @@
+# Pass with -var-file or copy to the ignored terraform.tfvars for a single stack.
+environment = "dev"
+host_port   = 18080
+api_image   = "cs454-project3-api:1.0"

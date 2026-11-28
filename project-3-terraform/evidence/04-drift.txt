@@ -1,0 +1,129 @@
+Sanitized copy of original execution evidence. See README.md for provenance and alias conventions.
+
+Expected: normal plan is empty before drift, then only docker_container.api is updated in place from restart=always to restart=no. After apply, the API ID is unchanged and the plan is empty.
+
+$ terraform plan -no-color -input=false -detailed-exitcode -var-file=environments/dev.tfvars.example -var=host_port=18081
+module.redis.docker_volume.data: Refreshing state... [id=cs554-p3-dev-redis-data]
+module.redis.docker_image.redis: Refreshing state... [id=sha256:bb8953020f6597e47d5d699a9910a25d77a69608dbd58e0f722940598ed85fc0redis:7-alpine]
+docker_network.private: Refreshing state... [id=dev-bridge-id]
+module.redis.docker_container.redis: Refreshing state... [id=dev-redis-id]
+docker_container.api: Refreshing state... [id=dev-api-id-3]
+
+No changes. Your infrastructure matches the configuration.
+
+Terraform has compared your real infrastructure against your configuration
+and found no differences, so no changes are needed.
+
+$ curl --noproxy 127.0.0.1 --fail --silent --show-error --retry 8 --retry-connrefused --retry-delay 1 --max-time 5 http://127.0.0.1:18081
+{
+  "service": "cs554-p3-dev-api",
+  "hostname": "dev-api-id-3",
+  "pid": 1,
+  "localCount": 2,
+  "redisCount": 6,
+  "redisHost": "cs554-p3-dev-redis",
+  "redisError": null,
+  "path": "/",
+  "timestamp": "2026-11-27T17:59:44.072Z"
+}
+true
+
+$ docker inspect cs554-p3-dev-api --format \{\{.Id\}\}\ restart=\{\{.HostConfig.RestartPolicy.Name\}\}
+dev-api-id-3 restart=no
+
+$ test no = no
+PASS
+
+$ docker update --restart=always cs554-p3-dev-api
+cs554-p3-dev-api
+
+$ docker inspect cs554-p3-dev-api --format \{\{.Id\}\}\ restart=\{\{.HostConfig.RestartPolicy.Name\}\}
+dev-api-id-3 restart=always
+
+$ test always = always
+PASS
+
+$ terraform plan -no-color -input=false -var-file=environments/dev.tfvars.example -var=host_port=18081 -out=./plans/dev-drift.tfplan
+module.redis.docker_image.redis: Refreshing state... [id=sha256:bb8953020f6597e47d5d699a9910a25d77a69608dbd58e0f722940598ed85fc0redis:7-alpine]
+docker_network.private: Refreshing state... [id=dev-bridge-id]
+module.redis.docker_volume.data: Refreshing state... [id=cs554-p3-dev-redis-data]
+module.redis.docker_container.redis: Refreshing state... [id=dev-redis-id]
+docker_container.api: Refreshing state... [id=dev-api-id-3]
+
+Terraform used the selected providers to generate the following execution
+plan. Resource actions are indicated with the following symbols:
+  ~ update in-place
+
+Terraform will perform the following actions:
+
+  # docker_container.api will be updated in-place
+  ~ resource "docker_container" "api" {
+        id                                          = "dev-api-id-3"
+        name                                        = "cs554-p3-dev-api"
+      ~ restart                                     = "always" -> "no"
+        # (50 unchanged attributes hidden)
+
+        # (2 unchanged blocks hidden)
+    }
+
+Plan: 0 to add, 1 to change, 0 to destroy.
+
+$ terraform show -json ./plans/dev-drift.tfplan | jq (resource action summary)
+docker_container.api	update
+docker_network.private	no-op
+module.redis.docker_container.redis	no-op
+module.redis.docker_image.redis	no-op
+module.redis.docker_volume.data	no-op
+PASS: plan actions match [["docker_container.api",["update"]]]
+
+$ terraform apply -no-color -input=false ./plans/dev-drift.tfplan
+docker_container.api: Modifying... [id=dev-api-id-3]
+docker_container.api: Modifications complete after 0s [id=dev-api-id-3]
+
+Apply complete! Resources: 0 added, 1 changed, 0 destroyed.
+
+Outputs:
+
+api_container_name = "cs554-p3-dev-api"
+api_url = "http://127.0.0.1:18081"
+network_name = "cs554-p3-dev-net"
+redis_container_name = "cs554-p3-dev-redis"
+redis_volume_name = "cs554-p3-dev-redis-data"
+
+$ docker inspect cs554-p3-dev-api --format \{\{.Id\}\}\ restart=\{\{.HostConfig.RestartPolicy.Name\}\}
+dev-api-id-3 restart=no
+
+$ test no = no
+PASS
+
+$ test dev-api-id-3 = dev-api-id-3
+PASS
+
+$ curl --noproxy 127.0.0.1 --fail --silent --show-error --retry 8 --retry-connrefused --retry-delay 1 --max-time 5 http://127.0.0.1:18081
+{
+  "service": "cs554-p3-dev-api",
+  "hostname": "dev-api-id-3",
+  "pid": 1,
+  "localCount": 3,
+  "redisCount": 7,
+  "redisHost": "cs554-p3-dev-redis",
+  "redisError": null,
+  "path": "/",
+  "timestamp": "2026-11-27T17:59:57.489Z"
+}
+true
+true
+
+$ terraform plan -no-color -input=false -detailed-exitcode -var-file=environments/dev.tfvars.example -var=host_port=18081
+module.redis.docker_image.redis: Refreshing state... [id=sha256:bb8953020f6597e47d5d699a9910a25d77a69608dbd58e0f722940598ed85fc0redis:7-alpine]
+module.redis.docker_volume.data: Refreshing state... [id=cs554-p3-dev-redis-data]
+docker_network.private: Refreshing state... [id=dev-bridge-id]
+module.redis.docker_container.redis: Refreshing state... [id=dev-redis-id]
+docker_container.api: Refreshing state... [id=dev-api-id-3]
+
+No changes. Your infrastructure matches the configuration.
+
+Terraform has compared your real infrastructure against your configuration
+and found no differences, so no changes are needed.
+
+PASS: restart drift reconciled in place without restarting the API
